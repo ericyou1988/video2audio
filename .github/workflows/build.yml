@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
     steps:
       - uses: actions/checkout@v4
 
@@ -15,6 +17,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache-dir: ~/.cache/gradle
 
       - run: chmod +x gradlew
 
