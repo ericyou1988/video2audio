@@ -1,0 +1,22 @@
+# Gradle
+.gradle/
+build/
+local.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 构建产物
+*.apk
+*.aab
+app/release/
+
+# 签名与本地敏感配置（绝不入库）
+keystore.properties
+*.jks
+*.keystore
+
+# 系统
+.DS_Store
