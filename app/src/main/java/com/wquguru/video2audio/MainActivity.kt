@@ -74,7 +74,11 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        registerReceiver(receiver, IntentFilter(ExtractService.BROADCAST))
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            registerReceiver(receiver, IntentFilter(ExtractService.BROADCAST), Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(receiver, IntentFilter(ExtractService.BROADCAST))
+        }
     }
 
     override fun onPause() {
@@ -263,8 +267,8 @@ class MainActivity : Activity() {
         content.addView(v, top(10))
     }
 
-    private fun text(s: String, sizeDp: Float, color: Int = 0xFF222222.toInt()): TextView =
-        TextView(this).apply { text = s; textSize = sizeDp; setTextColor(color) }
+    private fun text(s: String, size: Int, color: Int = 0xFF222222.toInt()): TextView =
+        TextView(this).apply { text = s; textSize = size.toFloat(); setTextColor(color) }
 
     private fun top(marginDp: Int) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap()).apply {
         topMargin = dp(marginDp)
