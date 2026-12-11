@@ -152,7 +152,7 @@ class MainActivity : Activity() {
     // ── 交互 ─────────────────────────────────────────────────────────
 
     private fun pickVideo() {
-        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); setDataAndType("*/*", "video/*") }
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); setType("video/*") }
         startActivityForResult(i, REQ_PICK)
     }
 
@@ -162,7 +162,7 @@ class MainActivity : Activity() {
         val base = fileName(src).substringBeforeLast('.')
         val i = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            setDataAndType("*/*", "audio/x-wav")
+            setType("audio/x-wav")
             putExtra(Intent.EXTRA_TITLE, "$base.wav")
         }
         startActivityForResult(i, REQ_SAVE)
