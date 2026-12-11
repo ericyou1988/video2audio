@@ -67,7 +67,7 @@ class AudioExtractor {
             context: Context,
             uri: Uri,
             onPcm: (ByteArray, Int, Int) -> Unit,
-            onProgress: (Double) -> Unit = {},
+            onProgress: (Long, Long) -> Unit = { _, _ -> },
             isCancelled: () -> Boolean = { false },
         ): Int {
             val ex = MediaExtractor()
@@ -136,16 +136,14 @@ class AudioExtractor {
                             buf.get(slice)
                             decoded += info.size
                             onPcm(slice, 0, info.size)
-                            if (totalBytes > 0) {
-                                onProgress(minOf(0.999, decoded.toDouble() / totalBytes))
-                            }
+                            onProgress(decoded, totalBytes)
                             codec.releaseOutputBuffer(outIdx, false)
                             if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
                         }
                     }
                 }
 
-                onProgress(1.0)
+                onProgress(decoded, totalBytes)
                 return decoded.toInt().coerceAtMost(Int.MAX_VALUE)
             } catch (e: ExtractionError) {
                 throw e

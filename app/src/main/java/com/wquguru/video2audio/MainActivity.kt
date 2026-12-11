@@ -1,13 +1,12 @@
 package com.wquguru.video2audio
 
 import android.app.Activity
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.view.ViewGroup
 import android.widget.Button
@@ -15,13 +14,14 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 /**
  * 单 Activity 状态机：Empty → Picked → Exporting → Done / Error
  * 纯框架实现，无第三方依赖。
+ *
+ * 进度/结果来自 ExtractService.Listener（主线程回调），不用广播——
+ * 隐式广播在部分 Android 14/15 ROM 收不到，曾导致 UI 卡 0%、取消无反应。
  */
 class MainActivity : Activity() {
 
@@ -38,26 +38,56 @@ class MainActivity : Activity() {
     private var pendingInfo: AudioExtractor.TrackInfo? = null
     private var lastOutput: Uri? = null
     private var errorMessage = ""
-    private var progress = 0
     private var progressBar: ProgressBar? = null
     private var progressText: TextView? = null
 
-    private val receiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context?, i: Intent?) {
-            if (i?.action != ExtractService.BROADCAST) return
-            when {
-                i.hasExtra(ExtractService.EXTRA_DONE) -> {
-                    state = State.DONE; progress = 100; render()
-                }
-                i.hasExtra(ExtractService.EXTRA_ERROR) -> {
-                    errorMessage = i.getStringExtra(ExtractService.EXTRA_ERROR) ?: "导出失败"
-                    state = State.ERROR; render()
-                }
-                i.hasExtra(ExtractService.EXTRA_PROGRESS) -> {
-                    progress = i.getIntExtra(ExtractService.EXTRA_PROGRESS, 0)
-                    progressBar?.progress = progress
-                    progressText?.text = "$progress%"
-                }
+    private val timeoutHandler = Handler(Looper.getMainLooper())
+    private val timeoutRunnable = Runnable {
+        if (state == State.EXPORTING) {
+            errorMessage = "导出无响应（可能后台服务被系统限制），请重新选择视频再试。"
+            state = State.ERROR
+            render()
+        }
+    }
+    private var lastProgressAt = 0L
+
+    /** 服务端回调：只在 EXPORTING 状态响应，避免过期回调污染。 */
+    private val extractListener = object : ExtractService.Listener {
+        override fun onProgress(decoded: Long, total: Long, pct: Int) {
+            if (state != State.EXPORTING) return
+            timeoutHandler.removeCallbacks(timeoutRunnable)
+            val now = System.currentTimeMillis()
+            if (now - lastProgressAt < 300) return   // 节流：每 300ms 最多刷一次
+            lastProgressAt = now
+            if (pct >= 0) {
+                progressBar?.isIndeterminate = false
+                progressBar?.progress = pct
+                progressText?.text = "$pct%"
+            } else {
+                progressBar?.isIndeterminate = true
+                progressText?.text = "已解码 ${formatSize(decoded)}"
+            }
+        }
+
+        override fun onDone() {
+            if (state != State.EXPORTING) return
+            timeoutHandler.removeCallbacks(timeoutRunnable)
+            state = State.DONE
+            render()
+        }
+
+        override fun onError(msg: String) {
+            if (state != State.EXPORTING) return
+            timeoutHandler.removeCallbacks(timeoutRunnable)
+            if (msg == "已取消") {
+                state = State.EMPTY
+                pendingSrc = null
+                pendingInfo = null
+                render()
+            } else {
+                errorMessage = msg
+                state = State.ERROR
+                render()
             }
         }
     }
@@ -72,18 +102,9 @@ class MainActivity : Activity() {
         render()
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (android.os.Build.VERSION.SDK_INT >= 34) {
-            registerReceiver(receiver, IntentFilter(ExtractService.BROADCAST), Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(receiver, IntentFilter(ExtractService.BROADCAST))
-        }
-    }
-
-    override fun onPause() {
-        super.onPause()
-        try { unregisterReceiver(receiver) } catch (_: Exception) {}
+    override fun onDestroy() {
+        super.onDestroy()
+        if (ExtractService.listener === extractListener) ExtractService.listener = null
     }
 
     // ── 渲染 ─────────────────────────────────────────────────────────
@@ -112,7 +133,7 @@ class MainActivity : Activity() {
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap())
                 }
                 content.addView(progressBar, top(16))
-                progressText = text("$progress%", dp(14))
+                progressText = text("正在准备…", dp(14))
                 content.addView(progressText, top(8))
                 content.addView(text("音频解码本身就比实时快很多，30 分钟视频通常几十秒到一分钟左右。", dp(12), gray()), top(8))
                 secondaryButton("取消", ::cancelExtraction)
@@ -157,7 +178,6 @@ class MainActivity : Activity() {
     }
 
     private fun pickSaveLocation() {
-        val info = pendingInfo ?: return
         val src = pendingSrc ?: return
         val base = fileName(src).substringBeforeLast('.')
         val i = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -171,7 +191,13 @@ class MainActivity : Activity() {
     private fun startExtraction(dst: Uri) {
         val src = pendingSrc ?: return
         state = State.EXPORTING
+        progressBar = null
+        progressText = null
         render()
+        ExtractService.listener = extractListener
+        lastProgressAt = 0L
+        timeoutHandler.removeCallbacks(timeoutRunnable)
+        timeoutHandler.postDelayed(timeoutRunnable, 90_000)
         val i = Intent(this, ExtractService::class.java).apply {
             action = ExtractService.ACTION_START
             putExtra(ExtractService.EXTRA_SRC, src)
@@ -181,8 +207,8 @@ class MainActivity : Activity() {
     }
 
     private fun cancelExtraction() {
+        timeoutHandler.removeCallbacks(timeoutRunnable)
         ExtractService.requestCancel()
-        sendBroadcast(Intent(this, ExtractService::class.java).setAction(ExtractService.ACTION_CANCEL))
     }
 
     private fun openFile(uri: Uri) {

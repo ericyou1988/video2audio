@@ -9,20 +9,32 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import java.io.File
 
 /**
  * 前台导出服务：解码音频轨 → 临时 WAV（流式写）→ 复制到 SAF 目标 → 删临时。
  * 切后台 / 旋转屏幕不中断；通知栏展示进度 + 取消。
  *
+ * 进度/结果通过 [Listener] 静态回调（主线程 post）交给 UI，**不用广播**——
+ * 隐式广播在部分 Android 14/15 ROM 上收不到，曾导致 UI 卡 0%、取消无反应。
+ *
  * 流程：
  *   1. inspect() 从容器格式读出真实采样率/声道（不解码）
  *   2. WavWriter 用真实格式写临时 .wav
- *   3. AudioExtractor.decode() 流式解 PCM 进 WavWriter
+ *   3. AudioExtractor.decode() 流式解 PCM 进 WavWriter（上报 已解码/总字节）
  *   4. 回填 WAV 头 → 流式复制到用户选的保存位置 → 删除临时文件
  */
 class ExtractService : Service() {
+
+    /** 主线程回调：total<=0 表示总量未知，UI 用不定进度。 */
+    interface Listener {
+        fun onProgress(decoded: Long, total: Long, pct: Int)
+        fun onDone()
+        fun onError(msg: String)
+    }
 
     companion object {
         const val ACTION_START = "com.wquguru.video2audio.action.START"
@@ -30,19 +42,21 @@ class ExtractService : Service() {
         const val EXTRA_SRC = "src"
         const val EXTRA_DST = "dst"
 
-        const val BROADCAST = "com.wquguru.video2audio.PROGRESS"
-        const val EXTRA_PROGRESS = "progress"
-        const val EXTRA_DONE = "done"
-        const val EXTRA_ERROR = "error"
-
         const val CHANNEL_ID = "extract"
         const val NOTIF_ID = 1
+
+        @Volatile
+        var listener: Listener? = null
 
         @Volatile
         var cancelled = false
             private set
 
+        private val main = Handler(Looper.getMainLooper())
+
         fun requestCancel() { cancelled = true }
+
+        private fun post(block: () -> Unit) = main.post { listener?.let { block() } }
     }
 
     private var srcUri: Uri? = null
@@ -64,11 +78,16 @@ class ExtractService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                startAsForeground("准备导出…", 0)
+                startAsForeground("准备导出…", -1)
                 Thread({ run() }, "Video2AudioExtract").start()
             }
         }
         return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        // 服务退出时不主动清 listener，交给 Activity 自己管理；避免 Activity 重建后收不到
+        super.onDestroy()
     }
 
     private fun run() {
@@ -90,16 +109,21 @@ class ExtractService : Service() {
             AudioExtractor.decode(
                 this, src,
                 onPcm = { buf, off, len -> writer.write(buf, off, len) },
-                onProgress = { p ->
-                    val pct = (p * 100).toInt().coerceIn(0, 100)
+                onProgress = { decoded, total ->
+                    val pct = if (total > 0) (decoded * 100 / total).toInt().coerceIn(0, 100) else -1
                     notifyProgress(pct)
-                    broadcastProgress(pct)
+                    val d = decoded; val t = total; val p = pct
+                    post { listener?.onProgress(d, t, p) }
                 },
                 isCancelled = { cancelled },
             )
             writer.close()
 
-            if (cancelled) { cleanup(temp); stopSelf(); return }
+            if (cancelled) {
+                cleanup(temp)
+                post { listener?.onError("已取消") }
+                return
+            }
 
             // 4. 复制到 SAF 目标（流式，不整读进内存）
             notifyProgress(100)
@@ -108,11 +132,11 @@ class ExtractService : Service() {
             } ?: throw AudioExtractor.ExtractionError("无法写入目标位置")
 
             cleanup(temp)
-            sendBroadcast(Intent(BROADCAST).putExtra(EXTRA_DONE, true))
+            post { listener?.onDone() }
         } catch (e: AudioExtractor.ExtractionError) {
-            broadcastError(e.message ?: "导出失败")
+            post { listener?.onError(e.message ?: "导出失败") }
         } catch (e: Exception) {
-            broadcastError("导出失败：${e.message ?: e.javaClass.simpleName}")
+            post { listener?.onError("导出失败：${e.message ?: e.javaClass.simpleName}") }
         } finally {
             try { writer?.close() } catch (_: Exception) {}
             cleanup(temp)
@@ -138,7 +162,7 @@ class ExtractService : Service() {
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)
-            .setProgress(100, progress, progress == 0)
+            .setProgress(100, progress.coerceAtLeast(0), progress < 0)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "取消", cancelPi)
             .build()
         if (Build.VERSION.SDK_INT >= 29) {
@@ -150,20 +174,13 @@ class ExtractService : Service() {
 
     private fun notifyProgress(pct: Int) {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        val text = if (pct >= 0) "正在导出… $pct%" else "正在导出…"
         nm.notify(NOTIF_ID, Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("视频提取音频")
-            .setContentText("正在导出… $pct%")
+            .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)
-            .setProgress(100, pct, false)
+            .setProgress(100, pct.coerceAtLeast(0), pct < 0)
             .build())
-    }
-
-    private fun broadcastProgress(pct: Int) {
-        sendBroadcast(Intent(BROADCAST).putExtra(EXTRA_PROGRESS, pct))
-    }
-
-    private fun broadcastError(message: String) {
-        sendBroadcast(Intent(BROADCAST).putExtra(EXTRA_ERROR, message))
     }
 }
