@@ -8,14 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-android@v3
-        with:
-          api-key: ''
 
       - uses: actions/setup-java@v4
         with:
@@ -23,11 +17,13 @@ jobs:
           java-version: '17'
           cache: gradle
 
+      - uses: android-actions/setup-android@v3
+
       - run: chmod +x gradlew
 
-      - run: ./gradlew assembleRelease --no-daemon
+      - run: ./gradlew assembleDebug assembleRelease --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
           name: video2audio-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/**/*.apk
