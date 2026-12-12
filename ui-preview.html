@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#EDECEA; font-family:"Noto Sans CJK SC","Noto Sans SC",-apple-system,"Segoe UI",Roboto,Arial,sans-serif; display:flex; gap:24px; padding:24px; }
+  .phone { width:375px; background:#fff; border-radius:24px; overflow:hidden; box-shadow:0 4px 24px rgba(0,0,0,.12); }
+  .ph-head { padding:22px 24px 0 24px; }
+  .status { padding:2px 24px 10px; font-size:11px; color:#9B9A97; letter-spacing:.3px; }
+  .brand { display:flex; align-items:center; gap:12px; }
+  .logo { width:44px; height:44px; flex:none; }
+  .brand h1 { font-size:22px; font-weight:700; color:#37352F; }
+  .body { padding:0 24px 32px; }
+  .sub { font-size:14px; color:#787774; line-height:1.5; margin-top:16px; }
+  .card { background:#F7F6F3; border-radius:14px; padding:18px; margin-top:20px; }
+  .card .name { font-size:15px; font-weight:600; color:#37352F; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card .meta { font-size:13px; color:#787774; margin-top:8px; line-height:1.5; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .btn-primary { display:block; background:#191919; color:#fff; text-align:center; font-size:15px; padding:14px 16px; border-radius:10px; margin-top:24px; }
+  .btn-secondary { display:block; background:#F7F6F3; color:#37352F; text-align:center; font-size:15px; padding:13px 16px; border-radius:10px; margin-top:10px; }
+  .bar-wrap { margin-top:20px; }
+  .bar { height:4px; background:#E9E9E7; border-radius:2px; overflow:hidden; }
+  .bar > i { display:block; height:100%; background:#37352F; border-radius:2px; }
+  .pct { font-size:14px; color:#787774; margin-top:6px; }
+  .note { font-size:12px; color:#9B9A97; margin-top:10px; line-height:1.5; }
+  .done-title { font-size:18px; font-weight:700; color:#37352F; margin-top:8px; }
+</style>
+</head>
+<body>
+
+<!-- EMPTY -->
+<div class="phone">
+  <div class="status">EMPTY</div>
+  <div class="ph-head">
+    <div class="brand"><img class="logo" src="icon-preview.png"><h1>视频提取音频</h1></div>
+  </div>
+  <div class="body">
+    <div class="sub">选一个手机里的视频，把它最原始的音频导出成 WAV。<br>不压缩、不转码、不上传。</div>
+    <div class="btn-primary">选择视频</div>
+  </div>
+</div>
+
+<!-- PICKED -->
+<div class="phone">
+  <div class="status">PICKED</div>
+  <div class="ph-head">
+    <div class="brand"><img class="logo" src="icon-preview.png"><h1>视频提取音频</h1></div>
+  </div>
+  <div class="body">
+    <div class="card">
+      <div class="name">IMG_2024_hiking_trip.mp4</div>
+      <div class="meta">时长 12:34 · 48.0 kHz · 立体声</div>
+      <div class="meta">AAC · 16bit · 预估 34 MB</div>
+    </div>
+    <div class="btn-primary">导出音频</div>
+    <div class="btn-secondary">重新选择</div>
+  </div>
+</div>
+
+<!-- EXPORTING -->
+<div class="phone">
+  <div class="status">EXPORTING</div>
+  <div class="ph-head">
+    <div class="brand"><img class="logo" src="icon-preview.png"><h1>视频提取音频</h1></div>
+  </div>
+  <div class="body">
+    <div class="bar-wrap"><div class="bar"><i style="width:62%"></i></div></div>
+    <div class="pct">62%</div>
+    <div class="note">音频解码本身就比实时快很多，30 分钟视频通常几十秒到一分钟左右。</div>
+    <div class="btn-secondary">取消</div>
+  </div>
+</div>
+
+<!-- DONE -->
+<div class="phone">
+  <div class="status">DONE</div>
+  <div class="ph-head">
+    <div class="brand"><img class="logo" src="icon-preview.png"><h1>视频提取音频</h1></div>
+  </div>
+  <div class="body">
+    <div class="done-title">导出完成</div>
+    <div class="sub" style="margin-top:8px">文件已保存到你在上一步选择的位置。</div>
+    <div class="btn-primary">打开音频</div>
+    <div class="btn-secondary">分享</div>
+    <div class="btn-secondary">再导出一个</div>
+  </div>
+</div>
+
+</body>
+</html>

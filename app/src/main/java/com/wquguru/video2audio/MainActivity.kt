@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
@@ -149,8 +150,8 @@ class MainActivity : Activity() {
                 }
                 content.addView(progressBar, top(20))
                 progressText = text("正在准备…", 14, SUB)
-                content.addView(progressText, top(10))
-                content.addView(text("音频解码本身就比实时快很多，30 分钟视频通常几十秒到一分钟左右。", 12, FAINT), top(8))
+                content.addView(progressText, top(6))
+                content.addView(text("音频解码本身就比实时快很多，30 分钟视频通常几十秒到一分钟左右。", 12, FAINT), top(10))
                 secondaryButton("取消", ::cancelExtraction)
             }
 
@@ -177,7 +178,7 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val logo = ImageView(this).apply {
             setImageResource(R.drawable.ic_launcher_foreground)
-            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
         }
         row.addView(logo)
         val t = TextView(this).apply {
@@ -194,10 +195,22 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(18), dp(18), dp(18))
         }
         content.addView(card, top(20))
-        card.addView(text(fileName(uri), 15, INK, bold = true))
-        card.addView(text("时长：${formatDuration(info.durationMs)}", 13, SUB), top(8))
-        card.addView(text("音频：${info.mime} · ${info.sampleRate / 1000.0} kHz · ${channelsName(info.channels)} · 16bit", 13, SUB), top(4))
-        card.addView(text("预估导出：≈ ${formatSize(estimatedBytes(info))}", 13, SUB), top(4))
+        card.addView(text(fileName(uri), 15, INK, bold = true).apply {
+            maxLines = 1; ellipsize = TextUtils.TruncateAt.END   // 长文件名省略，防溢出
+        })
+        card.addView(text("时长 ${formatDuration(info.durationMs)} · ${String.format(Locale.US, "%.1f", info.sampleRate / 1000.0)} kHz · ${channelsName(info.channels)}", 13, SUB), top(8))
+        card.addView(text("${mimeShort(info.mime)} · 16bit · 预估 ${formatSize(estimatedBytes(info))}", 13, SUB), top(4))
+    }
+
+    /** mime → 友好短名（避免 audio/mp4a-latm 这类长串挤乱卡片）。 */
+    private fun mimeShort(mime: String): String = when {
+        mime.contains("mp4a") || mime.contains("aac") -> "AAC"
+        mime.contains("opus") -> "Opus"
+        mime.contains("vorbis") -> "Vorbis"
+        mime.contains("flac") -> "FLAC"
+        mime.contains("wav") || mime.contains("pcm") -> "WAV"
+        mime.contains("mp4") -> "MP4"
+        else -> mime.substringAfterLast('/').uppercase()
     }
 
     // ── 交互 ─────────────────────────────────────────────────────────
