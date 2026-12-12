@@ -52,6 +52,8 @@ class MainActivity : Activity() {
     private var pendingSrc: Uri? = null
     private var pendingInfo: AudioExtractor.TrackInfo? = null
     private var lastOutput: Uri? = null
+    private var format = ExtractService.FORMAT_WAV      // 当前选中的导出格式（WAV 无损 / M4A 压缩）
+    private var lastFormat = ExtractService.FORMAT_WAV // 上次导出的格式（决定打开/分享的 MIME）
     private var errorMessage = ""
     private var progressBar: ProgressBar? = null
     private var progressText: TextView? = null
@@ -130,7 +132,7 @@ class MainActivity : Activity() {
 
         when (state) {
             State.EMPTY -> {
-                subtitle("选一个手机里的视频，把它最原始的音频导出成 WAV。\n不压缩、不转码、不上传。")
+                subtitle("选一个手机里的视频，把它的原始音频导出成文件。\n无损 WAV 或压缩 M4A 都行，全程本地、不上传。")
                 primaryButton("选择视频", ::pickVideo)
             }
 
@@ -138,6 +140,7 @@ class MainActivity : Activity() {
                 val info = pendingInfo
                 if (pendingSrc == null || info == null) { state = State.EMPTY; return render() }
                 fileCard(pendingSrc!!, info)
+                formatPicker()
                 primaryButton("导出音频", ::pickSaveLocation)
                 secondaryButton("重新选择", ::pickVideo)
             }
@@ -199,8 +202,33 @@ class MainActivity : Activity() {
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END   // 长文件名省略，防溢出
         })
         card.addView(text("时长 ${formatDuration(info.durationMs)} · ${String.format(Locale.US, "%.1f", info.sampleRate / 1000.0)} kHz · ${channelsName(info.channels)}", 13, SUB), top(8))
-        card.addView(text("${mimeShort(info.mime)} · 16bit · 预估 ${formatSize(estimatedBytes(info))}", 13, SUB), top(4))
+        val est = if (format == ExtractService.FORMAT_M4A) estimatedM4aBytes(info) else estimatedBytes(info)
+        card.addView(text("${mimeShort(info.mime)} · 16bit · 预估 ${formatSize(est)}", 13, SUB), top(4))
     }
+
+    /** 格式选择：两个 segment 按钮（Notion 风），选中深色。 */
+    private fun formatPicker() {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        content.addView(row, top(16))
+        val items = listOf("无损 WAV" to ExtractService.FORMAT_WAV, "压缩 M4A" to ExtractService.FORMAT_M4A)
+        items.forEachIndexed { i, (label, fmt) ->
+            val selected = format == fmt
+            val b = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+                text = label; textSize = 14f; isAllCaps = false
+                setTextColor(if (selected) WHITE else INK)
+                background = rounded(if (selected) CTA else CARD, 10)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                setOnClickListener { if (format != fmt) { format = fmt; render() } }
+            }
+            row.addView(b, LinearLayout.LayoutParams(0, wrap()).apply {
+                weight = 1f; marginEnd = if (i == items.lastIndex) 0 else dp(8)
+            })
+        }
+    }
+
+    /** M4A 预估：192 kbps AAC。 */
+    private fun estimatedM4aBytes(info: AudioExtractor.TrackInfo): Long =
+        info.durationMs / 1000 * 192_000L / 8
 
     /** mime → 友好短名（避免 audio/mp4a-latm 这类长串挤乱卡片）。 */
     private fun mimeShort(mime: String): String = when {
@@ -223,16 +251,18 @@ class MainActivity : Activity() {
     private fun pickSaveLocation() {
         val src = pendingSrc ?: return
         val base = fileName(src).substringBeforeLast('.')
+        val isM4a = format == ExtractService.FORMAT_M4A
         val i = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            setType("audio/x-wav")
-            putExtra(Intent.EXTRA_TITLE, "$base.wav")
+            setType(if (isM4a) "audio/mp4" else "audio/x-wav")
+            putExtra(Intent.EXTRA_TITLE, if (isM4a) "$base.m4a" else "$base.wav")
         }
         startActivityForResult(i, REQ_SAVE)
     }
 
     private fun startExtraction(dst: Uri) {
         val src = pendingSrc ?: return
+        lastFormat = format
         state = State.EXPORTING
         progressBar = null
         progressText = null
@@ -245,6 +275,7 @@ class MainActivity : Activity() {
             action = ExtractService.ACTION_START
             putExtra(ExtractService.EXTRA_SRC, src)
             putExtra(ExtractService.EXTRA_DST, dst)
+            putExtra(ExtractService.EXTRA_FORMAT, format)
         }
         if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
     }
@@ -256,14 +287,14 @@ class MainActivity : Activity() {
 
     private fun openFile(uri: Uri) {
         startActivity(Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "audio/x-wav")
+            setDataAndType(uri, outMime())
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         })
     }
 
     private fun shareFile(uri: Uri) {
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-            type = "audio/x-wav"
+            type = outMime()
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }, "分享音频"))
@@ -310,6 +341,10 @@ class MainActivity : Activity() {
         2 -> "立体声"
         else -> "$n 声道"
     }
+
+    /** 上次导出格式的 MIME（打开/分享用）。 */
+    private fun outMime(): String =
+        if (lastFormat == ExtractService.FORMAT_M4A) "audio/mp4" else "audio/x-wav"
 
     private fun formatDuration(ms: Long): String {
         val s = ms / 1000

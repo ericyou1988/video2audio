@@ -41,6 +41,9 @@ class ExtractService : Service() {
         const val ACTION_CANCEL = "com.wquguru.video2audio.action.CANCEL"
         const val EXTRA_SRC = "src"
         const val EXTRA_DST = "dst"
+        const val EXTRA_FORMAT = "format"
+        const val FORMAT_WAV = "wav"
+        const val FORMAT_M4A = "m4a"
 
         const val CHANNEL_ID = "extract"
         const val NOTIF_ID = 1
@@ -61,6 +64,7 @@ class ExtractService : Service() {
 
     private var srcUri: Uri? = null
     private var dstUri: Uri? = null
+    private var format = FORMAT_WAV
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -74,6 +78,7 @@ class ExtractService : Service() {
                 cancelled = false
                 srcUri = intent.getParcelableExtra(EXTRA_SRC)
                 dstUri = intent.getParcelableExtra(EXTRA_DST)
+                format = intent.getStringExtra(EXTRA_FORMAT) ?: FORMAT_WAV
                 if (srcUri == null || dstUri == null) {
                     stopSelf()
                     return START_NOT_STICKY
@@ -93,8 +98,8 @@ class ExtractService : Service() {
     private fun run() {
         val src = srcUri ?: return
         val dst = dstUri ?: return
-        val temp = File(cacheDir, "extract.part.wav")
-        var writer: WavWriter? = null
+        val temp = File(cacheDir, if (format == FORMAT_M4A) "extract.part.m4a" else "extract.part.wav")
+        var writer: AudioSink? = null
         try {
             if (temp.exists()) temp.delete()
 
@@ -102,8 +107,11 @@ class ExtractService : Service() {
             val info = AudioExtractor.inspect(this, src)
                 ?: throw AudioExtractor.ExtractionError("这个视频没有音频轨")
 
-            // 2. 流式写临时 WAV（真实采样率/声道，16bit PCM）
-            writer = WavWriter(temp, info.sampleRate, info.channels, 16)
+            // 2. 按格式选写出目标：无损 WAV 或 压缩 M4A（保留原始采样率/声道）
+            writer = if (format == FORMAT_M4A)
+                AacWriter(temp, info.sampleRate, info.channels)
+            else
+                WavWriter(temp, info.sampleRate, info.channels, 16)
 
             // 3. 解码 PCM → WAV
             AudioExtractor.decode(

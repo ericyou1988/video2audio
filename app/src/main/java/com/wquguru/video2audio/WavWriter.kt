@@ -14,7 +14,7 @@ import java.nio.ByteBuffer
  *
  * WAV 头 44 字节：RIFF + fmt + data，PCM 未压缩（format tag = 1）。
  */
-class WavWriter(file: File, val sampleRate: Int, val channels: Int, val bitsPerSample: Int = 16) {
+class WavWriter(file: File, val sampleRate: Int, val channels: Int, val bitsPerSample: Int = 16) : AudioSink {
 
     private val raf = RandomAccessFile(file, "rw")
     private var pcmBytes: Long = 0
@@ -38,7 +38,7 @@ class WavWriter(file: File, val sampleRate: Int, val channels: Int, val bitsPerS
         raf.write(head.array())
     }
 
-    fun write(pcm: ByteArray, offset: Int = 0, len: Int = pcm.size) {
+    override fun write(pcm: ByteArray, offset: Int, len: Int) {
         check(!closed) { "WavWriter 已关闭" }
         raf.write(pcm, offset, len)
         pcmBytes += len
@@ -46,7 +46,7 @@ class WavWriter(file: File, val sampleRate: Int, val channels: Int, val bitsPerS
 
     fun writtenBytes(): Long = pcmBytes
 
-    fun close() {
+    override fun close() {
         if (closed) return
         closed = true
         try {

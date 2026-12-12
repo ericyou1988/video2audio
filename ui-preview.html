@@ -23,6 +23,10 @@
   .bar > i { display:block; height:100%; background:#37352F; border-radius:2px; }
   .pct { font-size:14px; color:#787774; margin-top:6px; }
   .note { font-size:12px; color:#9B9A97; margin-top:10px; line-height:1.5; }
+  .seg { display:flex; gap:8px; margin-top:16px; }
+  .seg > b { flex:1; text-align:center; font-size:14px; padding:10px 12px; border-radius:10px; font-weight:400; }
+  .seg .on { background:#191919; color:#fff; }
+  .seg .off { background:#F7F6F3; color:#37352F; }
   .done-title { font-size:18px; font-weight:700; color:#37352F; margin-top:8px; }
 </style>
 </head>
@@ -42,7 +46,7 @@
 
 <!-- PICKED -->
 <div class="phone">
-  <div class="status">PICKED</div>
+  <div class="status">PICKED · 选 WAV</div>
   <div class="ph-head">
     <div class="brand"><img class="logo" src="icon-preview.png"><h1>视频提取音频</h1></div>
   </div>
@@ -50,8 +54,27 @@
     <div class="card">
       <div class="name">IMG_2024_hiking_trip.mp4</div>
       <div class="meta">时长 12:34 · 48.0 kHz · 立体声</div>
-      <div class="meta">AAC · 16bit · 预估 34 MB</div>
+      <div class="meta">AAC · 16bit · 预估 330 MB</div>
     </div>
+    <div class="seg"><b class="on">无损 WAV</b><b class="off">压缩 M4A</b></div>
+    <div class="btn-primary">导出音频</div>
+    <div class="btn-secondary">重新选择</div>
+  </div>
+</div>
+
+<!-- PICKED M4A -->
+<div class="phone">
+  <div class="status">PICKED · 选 M4A</div>
+  <div class="ph-head">
+    <div class="brand"><img class="logo" src="icon-preview.png"><h1>视频提取音频</h1></div>
+  </div>
+  <div class="body">
+    <div class="card">
+      <div class="name">IMG_2024_hiking_trip.mp4</div>
+      <div class="meta">时长 12:34 · 48.0 kHz · 立体声</div>
+      <div class="meta">AAC · 16bit · 预估 43 MB</div>
+    </div>
+    <div class="seg"><b class="off">无损 WAV</b><b class="on">压缩 M4A</b></div>
     <div class="btn-primary">导出音频</div>
     <div class="btn-secondary">重新选择</div>
   </div>
