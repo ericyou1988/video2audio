@@ -2,14 +2,18 @@ package com.wquguru.video2audio
 
 import android.app.Activity
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.database.Cursor
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -22,6 +26,8 @@ import java.util.Locale
  *
  * 进度/结果来自 ExtractService.Listener（主线程回调），不用广播——
  * 隐式广播在部分 Android 14/15 ROM 收不到，曾导致 UI 卡 0%、取消无反应。
+ *
+ * UI 风格：Notion（极简、黑白灰、留白、圆角卡片、深色主按钮）。
  */
 class MainActivity : Activity() {
 
@@ -30,6 +36,14 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_PICK = 1001
         private const val REQ_SAVE = 1002
+
+        // ── Notion 调色板 ─────────────────────────────────────────
+        private const val INK = 0xFF37352F.toInt()      // 主文字（Notion 墨色）
+        private const val SUB = 0xFF787774.toInt()      // 次文字（Notion 灰）
+        private const val FAINT = 0xFF9B9A97.toInt()    // 辅助（浅灰）
+        private const val CARD = 0xFFF7F6F3.toInt()     // 卡片底（Notion 灰白）
+        private const val CTA = 0xFF191919.toInt()      // 主按钮（Notion 深色）
+        private const val WHITE = 0xFFFFFFFF.toInt()
     }
 
     private lateinit var content: LinearLayout
@@ -96,7 +110,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(16), dp(20), dp(24))
+            setPadding(dp(24), dp(24), dp(24), dp(32))
         }
         setContentView(ScrollView(this).apply { addView(content) })
         render()
@@ -111,7 +125,7 @@ class MainActivity : Activity() {
 
     private fun render() {
         content.removeAllViews()
-        title("视频提取音频")
+        brand()   // Notion 风：波形 logo + 标题
 
         when (state) {
             State.EMPTY -> {
@@ -130,18 +144,19 @@ class MainActivity : Activity() {
             State.EXPORTING -> {
                 progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                     max = 100; progress = 0
+                    progressTintList = ColorStateList.valueOf(INK)
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap())
                 }
-                content.addView(progressBar, top(16))
-                progressText = text("正在准备…", dp(14))
-                content.addView(progressText, top(8))
-                content.addView(text("音频解码本身就比实时快很多，30 分钟视频通常几十秒到一分钟左右。", dp(12), gray()), top(8))
+                content.addView(progressBar, top(20))
+                progressText = text("正在准备…", 14, SUB)
+                content.addView(progressText, top(10))
+                content.addView(text("音频解码本身就比实时快很多，30 分钟视频通常几十秒到一分钟左右。", 12, FAINT), top(8))
                 secondaryButton("取消", ::cancelExtraction)
             }
 
             State.DONE -> {
-                content.addView(text("✓ 导出完成", dp(18)), top(8))
-                content.addView(text("文件已保存到你在上一步选择的位置。", dp(13), gray()), top(8))
+                content.addView(text("导出完成", 18, INK, bold = true), top(8))
+                content.addView(text("文件已保存到你在上一步选择的位置。", 13, SUB), top(8))
                 val dst = lastOutput
                 if (dst != null) {
                     primaryButton("打开音频", { openFile(dst) })
@@ -151,23 +166,38 @@ class MainActivity : Activity() {
             }
 
             State.ERROR -> {
-                content.addView(text(errorMessage, dp(14)), top(8))
+                content.addView(text(errorMessage, 14, SUB), top(8))
                 secondaryButton("重新选择", ::pickVideo)
             }
         }
     }
 
+    /** 顶部品牌区：小波形 logo + 标题（Notion 风）。 */
+    private fun brand() {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.ic_launcher_foreground)
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+        }
+        row.addView(logo)
+        val t = TextView(this).apply {
+            text = "视频提取音频"; textSize = 22f; setTypeface(typeface, Typeface.BOLD); setTextColor(INK)
+        }
+        row.addView(t, LinearLayout.LayoutParams(0, wrap()).apply { weight = 1f; marginStart = dp(12) })
+        content.addView(row)
+    }
+
     private fun fileCard(uri: Uri, info: AudioExtractor.TrackInfo) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded()
-            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = rounded(CARD, 14)
+            setPadding(dp(18), dp(18), dp(18), dp(18))
         }
-        content.addView(card, top(4))
-        card.addView(text(fileName(uri), dp(14)))
-        card.addView(text("时长：${formatDuration(info.durationMs)}", dp(13), gray()), top(6))
-        card.addView(text("音频：${info.mime} · ${info.sampleRate / 1000.0} kHz · ${channelsName(info.channels)} · 16bit", dp(13), gray()), top(2))
-        card.addView(text("预估导出：≈ ${formatSize(estimatedBytes(info))}", dp(13), gray()), top(2))
+        content.addView(card, top(20))
+        card.addView(text(fileName(uri), 15, INK, bold = true))
+        card.addView(text("时长：${formatDuration(info.durationMs)}", 13, SUB), top(8))
+        card.addView(text("音频：${info.mime} · ${info.sampleRate / 1000.0} kHz · ${channelsName(info.channels)} · 16bit", 13, SUB), top(4))
+        card.addView(text("预估导出：≈ ${formatSize(estimatedBytes(info))}", 13, SUB), top(4))
     }
 
     // ── 交互 ─────────────────────────────────────────────────────────
@@ -281,45 +311,43 @@ class MainActivity : Activity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
     private fun wrap() = ViewGroup.LayoutParams.WRAP_CONTENT
-    private fun gray() = 0xFF888888.toInt()
-
-    private fun title(s: String) {
-        val v = TextView(this).apply { text = s; textSize = 22f; setTypeface(typeface, android.graphics.Typeface.BOLD) }
-        content.addView(v, top(4))
-    }
 
     private fun subtitle(s: String) {
-        val v = TextView(this).apply { text = s; textSize = 14f; setLineSpacing(0f, 1.35f); setTextColor(0xFF555555.toInt()) }
-        content.addView(v, top(10))
+        val v = TextView(this).apply { text = s; textSize = 14f; setLineSpacing(0f, 1.4f); setTextColor(SUB) }
+        content.addView(v, top(16))
     }
 
-    private fun text(s: String, size: Int, color: Int = 0xFF222222.toInt()): TextView =
-        TextView(this).apply { text = s; textSize = size.toFloat(); setTextColor(color) }
+    private fun text(s: String, size: Int, color: Int, bold: Boolean = false): TextView =
+        TextView(this).apply { text = s; textSize = size.toFloat(); setTextColor(color); if (bold) setTypeface(typeface, Typeface.BOLD) }
 
     private fun top(marginDp: Int) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap()).apply {
         topMargin = dp(marginDp)
     }
 
+    /** Notion 主按钮：深色底 + 白字，圆角，高对比。 */
     private fun primaryButton(label: String, onClick: () -> Unit) {
         val b = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
-            text = label; textSize = 15f; isAllCaps = false; setTextColor(0xFFFFFFFF.toInt()); setOnClickListener { onClick() }
-            background = rounded(0xFF1A73E8.toInt())
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+            text = label; textSize = 15f; isAllCaps = false; setTextColor(WHITE); setOnClickListener { onClick() }
+            background = rounded(CTA, 10)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
         }
-        content.addView(b, top(20))
+        content.addView(b, top(24))
     }
 
+    /** Notion 次按钮：浅灰底 + 墨色字，圆角。 */
     private fun secondaryButton(label: String, onClick: () -> Unit) {
         val b = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
-            text = label; textSize = 15f; isAllCaps = false; setTextColor(0xFF1A73E8.toInt()); setOnClickListener { onClick() }
+            text = label; textSize = 15f; isAllCaps = false; setTextColor(INK); setOnClickListener { onClick() }
+            background = rounded(CARD, 10)
+            setPadding(dp(16), dp(13), dp(16), dp(13))
         }
-        content.addView(b, top(6))
+        content.addView(b, top(10))
     }
 
-    private fun rounded(color: Int = 0xFFFFFFFF.toInt()): android.graphics.drawable.GradientDrawable =
+    private fun rounded(color: Int, radiusDp: Int): android.graphics.drawable.GradientDrawable =
         android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.RECTANGLE
             setColor(color)
-            cornerRadius = dp(10).toFloat()
+            cornerRadius = dp(radiusDp).toFloat()
         }
 }

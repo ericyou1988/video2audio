@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 声波波形：代表"音频导出"。Notion 风：白底黑线。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 5 根圆头竖线，中间高两边低，对称声波 -->
+    <path
+        android:pathData="M40,38 L40,70"
+        android:strokeColor="#191919"
+        android:strokeWidth="6.5"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M47,32 L47,76"
+        android:strokeColor="#191919"
+        android:strokeWidth="6.5"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M54,28 L54,80"
+        android:strokeColor="#191919"
+        android:strokeWidth="6.5"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M61,32 L61,76"
+        android:strokeColor="#191919"
+        android:strokeWidth="6.5"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M68,38 L68,70"
+        android:strokeColor="#191919"
+        android:strokeWidth="6.5"
+        android:strokeLineCap="round" />
+</vector>
